@@ -91,6 +91,8 @@ export const config = {
   replayOutDir: process.env.CAPTAIN_REPLAY_OUT_DIR ?? './out/replay',
   // Total budget for one replay.
   replayTimeoutMs: num('CAPTAIN_REPLAY_TIMEOUT_MS', 60000),
+  // Where a browser that Captain downloads goes (core/browsers.ts).
+  browsersDir: process.env.CAPTAIN_BROWSERS_DIR ?? './out/browsers',
   // Extra browser flags, space separated.
   browserArgs: (process.env.CAPTAIN_BROWSER_ARGS ?? '').split(/\s+/).filter(Boolean),
   // Pre-click overshoot: the cursor first darts to a point up to ±half this

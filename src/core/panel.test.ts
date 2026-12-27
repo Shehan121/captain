@@ -11,6 +11,7 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { z } from 'zod';
+import { openBrowsers } from './browsers.js';
 import type { Service, ServiceOutcome } from './contract.js';
 import { createApp } from './http.js';
 import { createPanel } from './panel.js';
@@ -48,6 +49,8 @@ function harness(t: TestContext, requireAuth = false) {
   let clock = Date.now();
   const panel = createPanel({
     settings, store, services, recordFiles: [recordFile], assetsDir: dir,
+    // Nothing listens there, so a download fails at once.
+    browsers: openBrowsers(path.join(dir, 'browsers'), { url: 'http://127.0.0.1:1/', sha256: '' }, true),
     keysAlwaysRequired: requireAuth, now: () => clock
   });
   const app = createApp({ services, store, settings, panel, requireAuth, token: requireAuth ? 'env-token' : undefined });
@@ -262,6 +265,19 @@ test('the panel files are served without a session, and nothing beside them', as
   assert.equal((await h.app.request('/v1/stats')).status, 401);
 });
 
+test('the browser stays the default one until someone picks another', async (t) => {
+  const h = harness(t);
+  // A settings file from before the choice existed.
+  const old = JSON.parse(readFileSync(h.settingsFile, 'utf8'));
+  delete old.browser;
+  writeFileSync(h.settingsFile, JSON.stringify(old));
+  await h.call('POST', '/login', h.credentials);
+  assert.equal((await h.call('GET', '/browser')).body.choice, 'chromium');
+  assert.equal((await h.call('PUT', '/browser', { id: 'fingerprint-chromium' })).body.choice, 'fingerprint-chromium');
+  assert.equal(h.settings.read().browser, 'fingerprint-chromium');
+  assert.equal((await h.call('PUT', '/browser', { id: 'firefox' })).status, 400);
+});
+
 test('a settings file that is not valid stops the server', (t) => {
   const h = harness(t);
   writeFileSync(h.settingsFile, '{"requireKey":"yes"}');
@@ -316,7 +332,7 @@ test('each service calls its own model, with a key the panel never shows', async
     modelFor: (service) => targetFor(settings, service.id)
   });
   t.after(async () => { await store.close(); rmSync(dir, { recursive: true, force: true }); });
-  const panel = createPanel({ settings, store, services, recordFiles: [], assetsDir: dir, keysAlwaysRequired: false });
+  const panel = createPanel({ settings, store, services, recordFiles: [], browsers: openBrowsers('unused'), assetsDir: dir, keysAlwaysRequired: false });
   const app = createApp({ services, store, settings, panel, requireAuth: false });
   let cookie = '';
   const call = async (method: string, route: string, body?: unknown) => {

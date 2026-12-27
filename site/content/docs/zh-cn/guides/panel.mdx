@@ -32,6 +32,7 @@ Captain 运行时，会在 `http://127.0.0.1:8787/panel/` 提供 Web 面板。
 | Logs | 查看所有已完成的运行，并按验证码和结果筛选 |
 | Challenges | 关闭某种验证码。该类型的新任务会返回 `403` 和代码 `service_disabled`。还可以为每种类型选择模型。 |
 | Models | 保存服务方密钥，加载模型列表，设置默认模型 |
+| Browser | 选择用于求解的浏览器：默认的 Patchright Chromium，或 [fingerprint-chromium](https://github.com/adryfish/fingerprint-chromium)（测试版）。后者在选中时才会下载，并且需要 x64 处理器。 |
 | Proxy | 设置并测试默认代理，供没有自带代理的任务使用 |
 | API keys | 创建和删除密钥，也可以要求本机请求提供密钥 |
 | Account | 修改用户名和密码 |

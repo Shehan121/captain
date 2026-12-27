@@ -8,6 +8,7 @@
 //                    built; the current and previous of both are kept
 //   current          the version in use
 //   .env, out/       settings, run records and the panel's sign-in; an update never touches them
+// A browser picked in place of the default one lives in the Docker volume captain-browsers.
 //
 // Limits:
 //   - a new version is built beside the old one and must answer its health
@@ -18,9 +19,11 @@
 
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { createInterface } from 'node:readline/promises';
+import tty from 'node:tty';
 import { parseEnv } from 'node:util';
 
 const SITE = (process.env.CAPTAIN_SITE ?? 'https://captain.udp.re').replace(/\/+$/, '');
@@ -31,6 +34,7 @@ const OUT = path.join(HOME, 'out');
 const ENV_FILE = path.join(HOME, '.env');
 const IMAGE = 'captain-app';
 const CONTAINER = 'captain-app';
+const BROWSERS = ['chromium', 'fingerprint-chromium'];
 const NO_AUTO = path.join(HOME, 'autoupdate-off');
 const WIN = process.platform === 'win32';
 const VERSION = /^\d+\.\d+\.\d+$/;
@@ -257,7 +261,7 @@ function settings() {
 /** `docker run` arguments shared by the API and the password tool. */
 function containerArgs() {
   mkdirSync(OUT, { recursive: true });
-  return ['--rm', '--init', ...userArgs(), '-v', `${OUT}:/app/out`];
+  return ['--rm', '--init', ...userArgs(), '-v', `${OUT}:/app/out`, '-v', 'captain-browsers:/opt/browsers'];
 }
 
 /** An update from a version before 0.3.0 left the package without its image. */
@@ -281,12 +285,40 @@ async function newPassword(...args) {
   console.log(dim('  Change it on the Account page, or run: captain password') + '\n');
 }
 
+/** Asks which browser to use. Enter, or no terminal to ask in, keeps the default. */
+async function askBrowser() {
+  if (BROWSERS.includes(process.env.CAPTAIN_BROWSER)) return process.env.CAPTAIN_BROWSER;
+  if (!process.stdout.isTTY || docker('version', '-f', '{{.Server.Arch}}') !== 'amd64') return BROWSERS[0];
+  let input = process.stdin;
+  if (!input.isTTY) {
+    // `curl | sh` takes the standard input, so read the terminal itself.
+    try { input = new tty.ReadStream(openSync('/dev/tty', 'r')); } catch { return BROWSERS[0]; }
+  }
+  console.log(bold('Which browser should solve captchas?'));
+  console.log(`  ${blue('1.')} Patchright Chromium ${dim('(default)')}`);
+  console.log(`  ${blue('2.')} fingerprint-chromium, beta ${dim('(a 160 MB download, 800 MB on disk)')}`);
+  const ask = createInterface({ input, output: process.stdout });
+  // Ctrl+D closes the question without an answer.
+  const answer = await Promise.race([ask.question(`  1 or 2 ${dim('[1]')} `), new Promise((resolve) => ask.once('close', () => resolve('')))]);
+  ask.close();
+  if (input !== process.stdin) input.destroy();
+  console.log(dim('  Change it at any time on the Browser page of the panel.') + '\n');
+  return answer.trim() === '2' ? BROWSERS[1] : BROWSERS[0];
+}
+
 async function install() {
   banner();
   needDocker();
   mkdirSync(HOME, { recursive: true });
   if (!existsSync(ENV_FILE)) writeFileSync(ENV_FILE, ENV_TEMPLATE, { mode: 0o600 });
+  const fresh = !current();
   const version = await update();
+  const browser = fresh ? await askBrowser() : BROWSERS[0];
+  // The default needs nothing. An installation that exists keeps what it has.
+  if (browser !== BROWSERS[0]) {
+    await step('Download ' + browser, () => run('docker', ['run', ...containerArgs(), '--entrypoint', 'node', `${IMAGE}:${current()}`, 'dist/apps/cli/browser.js', browser]))
+      .catch(() => console.log('  Captain tries again when it starts, and uses Patchright Chromium until then.'));
+  }
   console.log(`\n${green(bold(version ? `Captain ${version} is installed.` : `Captain ${current()} is already up to date.`))}\n`);
   await newPassword('--if-missing');
   console.log(`  ${blue('1.')} Open a new terminal and run: ${bold('captain start')}`);

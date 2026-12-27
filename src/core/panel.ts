@@ -18,12 +18,13 @@ import path from 'node:path';
 import { Hono, type Context } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { z } from 'zod';
+import type { Browsers } from './browsers.js';
 import { AppError } from './errors.js';
 import type { Service } from './contract.js';
 import { isPinned } from './model/decisions.js';
 import { checkKey, defaultChoice, isReady, keySource, listModels, providerUrl } from './model/providers.js';
 import { upstreamAuthHeader } from './proxy.js';
-import { PROVIDERS, type Provider, type Settings } from './settings.js';
+import { BROWSERS, PROVIDERS, type Provider, type Settings } from './settings.js';
 import { readRecords } from './stats.js';
 import { describeIssues, type TaskStore } from './tasks.js';
 
@@ -31,6 +32,7 @@ export interface PanelOptions {
   settings: Settings;
   store: TaskStore;
   services: Service[];
+  browsers: Browsers;
   recordFiles: string[];
   /** The built panel. */
   assetsDir: string;
@@ -76,6 +78,7 @@ const credentialsSchema = z
   })
   .strict();
 const enabledSchema = z.object({ enabled: z.boolean() }).strict();
+const browserSchema = z.object({ id: z.enum(BROWSERS) }).strict();
 const keyNameSchema = z.object({ name: z.string().trim().min(1).max(60) }).strict();
 const proxySchema = z
   .object({
@@ -194,7 +197,7 @@ function testProxy(proxy: string): Promise<{ ok: boolean; ms: number; message: s
 }
 
 export function createPanel(options: PanelOptions): Hono {
-  const { settings, store, services } = options;
+  const { settings, store, services, browsers } = options;
   const now = options.now ?? Date.now;
   const assets = loadAssets(options.assetsDir);
   // A session belongs to the password it was opened with, by that password's salt.
@@ -454,6 +457,21 @@ export function createPanel(options: PanelOptions): Hono {
   api.post('/proxy/test', async (c) => {
     const input = await body(c, proxySchema);
     return c.json(await testProxy(proxyUrl({ ...input, enabled: true }, settings.read().proxy.url)));
+  });
+
+  const browserView = (): Record<string, unknown> => ({ choice: settings.read().browser, browsers: browsers.list() });
+
+  api.get('/browser', (c) => c.json(browserView()));
+
+  api.put('/browser', async (c) => {
+    const { id } = await body(c, browserSchema);
+    if (browsers.list().find((browser) => browser.id === id)?.status === 'unsupported') {
+      throw new AppError('invalid_request', 'This browser has no build for this system');
+    }
+    settings.setBrowser(id);
+    // Takes a few minutes at worst; the page asks again until it is done.
+    void browsers.install(id);
+    return c.json(browserView());
   });
 
   api.get('/keys', (c) => {

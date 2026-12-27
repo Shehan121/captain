@@ -56,5 +56,10 @@ services:
       - "host.docker.internal:host-gateway"
     volumes:
       - ./out:/app/out
+      - browsers:/opt/browsers
     # Watch the solves at http://127.0.0.1:6080/vnc.html while the API runs.
     command: ["node", "dist/apps/api.js"]
+
+volumes:
+  # A browser picked in the panel.
+  browsers:

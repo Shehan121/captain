@@ -5,13 +5,17 @@ FROM node:22-trixie-slim
 
 WORKDIR /app
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y \
-    sway wayvnc dbus openssl ca-certificates fonts-liberation novnc websockify \
+    sway wayvnc dbus openssl ca-certificates fonts-liberation novnc websockify xz-utils \
     && rm -rf /var/lib/apt/lists/*
 
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund
 ENV PLAYWRIGHT_BROWSERS_PATH=/opt/patchright
 RUN npx patchright install --with-deps chromium && rm -rf /var/lib/apt/lists/*
+
+# Where a browser picked in the panel is downloaded to, as in the Dockerfile at the root.
+ENV CAPTAIN_BROWSERS_DIR=/opt/browsers
+RUN mkdir -m 1777 /opt/browsers
 
 COPY entrypoint.sh /entrypoint.sh
 RUN chmod +x /entrypoint.sh

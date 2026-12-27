@@ -37,6 +37,7 @@ Captain reads its settings from environment variables when it starts. Restart it
 | `CAPTAIN_HEADLESS` | `false` | Hides the browser window. The benchmarks ran with it visible. |
 | `CAPTAIN_VIEWPORT_W`, `CAPTAIN_VIEWPORT_H` | `1280`, `800` | Window size |
 | `CAPTAIN_BROWSER_ARGS` | | Extra Chromium flags, separated by spaces |
+| `CAPTAIN_BROWSERS_DIR` | `./out/browsers` | Where a browser picked in the panel is downloaded to. The Docker image uses `/opt/browsers`. |
 | `CAPTAIN_WIDGET_TIMEOUT_MS` | `15000` | Time limit for the captcha to load |
 | `CAPTAIN_WIDGET_RETRIES` | `2` | Extra load attempts for tasks with a proxy. Each one uses the next port number of that proxy. |
 

@@ -37,6 +37,7 @@ Captain 在启动时从环境变量读取配置，修改后需要重启。使用
 | `CAPTAIN_HEADLESS` | `false` | 隐藏浏览器窗口。基准测试时窗口可见。 |
 | `CAPTAIN_VIEWPORT_W`、`CAPTAIN_VIEWPORT_H` | `1280`、`800` | 窗口大小 |
 | `CAPTAIN_BROWSER_ARGS` | | 额外的 Chromium 参数，用空格分隔 |
+| `CAPTAIN_BROWSERS_DIR` | `./out/browsers` | 在面板中选择的浏览器的下载位置。Docker 镜像使用 `/opt/browsers`。 |
 | `CAPTAIN_WIDGET_TIMEOUT_MS` | `15000` | 验证码加载的时间上限 |
 | `CAPTAIN_WIDGET_RETRIES` | `2` | 使用代理的任务额外尝试加载的次数，每次使用该代理的下一个端口号 |
 

@@ -1,5 +1,5 @@
 // Browser session: one isolated context (its own cookies, storage and proxy)
-// with one page, opened in a Patchright Chromium shared by every live session,
+// with one page, opened in a Chromium shared by every live session,
 // and torn down again within a bound.
 //
 // Shared by every layer. The module knows nothing about any particular
@@ -16,11 +16,14 @@
 //     crash of the browser fails every live session
 //   - Chromium dispatches input per tab, so concurrent sessions do not queue
 //     behind one cursor (Firefox/Camoufox did: measured 2026-12-10)
+//   - picking another browser applies to new sessions. Those already open keep
+//     theirs, which closes with the last of them
 //   - the proxy is per context, so each session keeps its own exit
 //   - the session never navigates; that is the caller's job
 
 import { chromium } from 'patchright';
 import type { Browser, BrowserContext, Page } from 'patchright';
+import type { Engine } from './browsers.js';
 import { config } from './config.js';
 
 export interface SessionOptions {
@@ -106,24 +109,35 @@ function parseProxy(raw: string): { server: string; username?: string; password?
 
 // The browser every live session shares, and how many sessions hold it.
 interface Shared {
+  engine: string;
   browser: Promise<Browser>;
   users: number;
 }
 let shared: Shared | null = null;
+
+let pickEngine = (): Engine => ({ id: 'chromium', args: [] });
+/** Says which browser new sessions open in. Without it: Patchright's Chromium. */
+export function chooseBrowser(pick: () => Engine): void {
+  pickEngine = pick;
+}
 
 // The shared browser, launched when there is none. release() closes it once
 // the last holder lets go; until then it reports success without closing.
 async function acquireBrowser(
   options: SessionOptions
 ): Promise<{ browser: Browser; release: () => Promise<{ ok: boolean; error: string | null }> }> {
-  if (!shared) {
+  const engine = pickEngine();
+  if (shared?.engine !== engine.id) {
     const win = options.viewport ?? config.viewport;
     const entry: Shared = {
+      engine: engine.id,
       browser: chromium.launch({
         headless: options.headless ?? false,
+        executablePath: engine.executablePath,
         // config.browserArgs carries the container's rendering flags; empty on the host.
         args: [
           '--window-size=' + win.width + ',' + win.height,
+          ...engine.args,
           ...config.browserArgs,
           ...(options.extraArgs ?? [])
         ]
@@ -137,7 +151,7 @@ async function acquireBrowser(
       () => shared === entry && (shared = null)
     );
   }
-  const entry = shared;
+  const entry = shared!;
   entry.users += 1;
   let browser: Browser;
   try {

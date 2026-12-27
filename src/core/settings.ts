@@ -1,5 +1,5 @@
 // Settings the web panel changes while the server runs: the sign-in, which
-// services are on, the default proxy, the models and the API keys.
+// services are on, the default proxy, the models, the browser and the API keys.
 //
 // They live in one JSON file (config.settingsFile), readable by its owner only.
 //
@@ -33,6 +33,9 @@ const choiceSchema = z.object({ provider: z.enum(PROVIDERS), model: z.string() }
 export type ModelChoice = z.infer<typeof choiceSchema>;
 export type Provider = ModelChoice['provider'];
 
+export const BROWSERS = ['chromium', 'fingerprint-chromium'] as const;
+export type BrowserId = (typeof BROWSERS)[number];
+
 const modelSchema = z.object({
   /** Null: the environment's. */
   default: choiceSchema.nullable().default(null),
@@ -50,6 +53,7 @@ const stateSchema = z.object({
   disabledServices: z.array(z.string()).default([]),
   proxy: z.object({ enabled: z.boolean(), url: z.string() }).default({ enabled: false, url: '' }),
   model: modelSchema.prefault({}),
+  browser: z.enum(BROWSERS).default('chromium'),
   /** Ask for a key on a loopback address too. */
   requireKey: z.boolean().default(false),
   keys: z.array(keySchema).default([])
@@ -72,6 +76,7 @@ export interface Settings {
   setServiceEnabled(id: string, enabled: boolean): void;
   setProxy(proxy: { enabled: boolean; url: string }): void;
   setModel(change: Partial<State['model']>): void;
+  setBrowser(id: BrowserId): void;
   setRequireKey(required: boolean): void;
   /** Returns the key itself, which is not stored. */
   createKey(name: string): { key: string; info: ApiKey };
@@ -155,6 +160,7 @@ export function openSettings(file: string): Settings {
     },
     setProxy: (proxy) => write({ proxy }),
     setModel: (change) => write({ model: { ...read().model, ...change } }),
+    setBrowser: (browser) => write({ browser }),
     setRequireKey: (requireKey) => write({ requireKey }),
     createKey(name) {
       const key = 'cpt_' + randomBytes(24).toString('base64url');

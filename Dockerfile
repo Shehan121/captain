@@ -25,8 +25,13 @@ RUN npx patchright install --with-deps chromium
 # dbus is what sway expects; openssl is what src/widgetProxy.ts calls to
 # generate the certificate for the target host.
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y \
-    sway wayvnc dbus openssl ca-certificates fonts-liberation novnc websockify \
+    sway wayvnc dbus openssl ca-certificates fonts-liberation novnc websockify xz-utils \
     && rm -rf /var/lib/apt/lists/*
+
+# Where a browser picked in the panel is downloaded to. The mode is copied to
+# the volume mounted here, so any user can write to it.
+ENV CAPTAIN_BROWSERS_DIR=/opt/browsers
+RUN mkdir -m 1777 /opt/browsers
 
 COPY tsconfig.json ./
 COPY src ./src

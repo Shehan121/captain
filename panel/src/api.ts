@@ -59,6 +59,11 @@ export interface ProxyInfo {
   username: string;
   hasPassword: boolean;
 }
+export type BrowserId = 'chromium' | 'fingerprint-chromium';
+export interface BrowsersInfo {
+  choice: BrowserId;
+  browsers: { id: BrowserId; status: 'ready' | 'missing' | 'installing' | 'failed' | 'unsupported'; error: string | null }[];
+}
 export interface KeyInfo {
   id: string;
   name: string;

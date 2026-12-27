@@ -19,6 +19,8 @@ import { config } from '../core/config.js';
 import type { Service } from '../core/contract.js';
 import { createApp } from '../core/http.js';
 import { targetFor } from '../core/model/providers.js';
+import { chooseBrowser } from '../core/browser.js';
+import { openBrowsers } from '../core/browsers.js';
 import { createPanel } from '../core/panel.js';
 import { openSettings } from '../core/settings.js';
 import { createTaskStore } from '../core/tasks.js';
@@ -64,6 +66,11 @@ function main(): void {
     process.stdout.write(`panel sign-in, shown once:\n  username  ${username}\n  password  ${password}\n`);
   }
 
+  const browsers = openBrowsers(config.browsersDir);
+  chooseBrowser(() => browsers.engine(settings.read().browser));
+  // Missing after an update that moved its version, or after a failed download.
+  void browsers.install(settings.read().browser);
+
   const recordFiles = services.map(recordPathFor);
   const store = createTaskStore({
     services,
@@ -87,6 +94,7 @@ function main(): void {
       settings,
       store,
       services,
+      browsers,
       recordFiles,
       assetsDir: fileURLToPath(new URL('../panel', import.meta.url)),
       keysAlwaysRequired: requireAuth
