@@ -25,6 +25,12 @@ const CHALLENGES: Record<string, Challenge> = {
     about: 'Returns a token without a puzzle. The site decides its score.',
     docs: DOCS + '/captchas/recaptcha-v3/'
   },
+  'geetest-v4': {
+    name: 'GeeTest v4 (beta)',
+    logo: geetest,
+    about: 'Solves most GeeTest puzzles: icons, image grids, board games, slides and more.',
+    docs: DOCS + '/captchas/geetest-v4/'
+  },
   'geetest-v4-slider': {
     name: 'GeeTest v4 slide',
     logo: geetest,

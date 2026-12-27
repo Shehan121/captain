@@ -1,8 +1,9 @@
 // The public surface of the GeeTest v4 folder.
 //
-// Two services share it, because they share the analyzer and a service may
+// Three services share it, because they share the analyzer and a service may
 // not import another service's folder:
-//   - geetest-v4-slider: the live slide solve in a browser (service.ts)
+//   - geetest-v4: any puzzle GeeTest sends, live in a browser (service.ts)
+//   - geetest-v4-slider: the same, slides only (service.ts)
 //   - geetest-v4-slider-analysis: analysis of one puzzle image, no browser (slide-service.ts)
 // The offline CLI also takes the analyzer hooks below.
 //
@@ -10,7 +11,7 @@
 //   - the analyzer's internals (texture.ts, annotate.ts beyond annotateSlide)
 //     are not re-exported: only the names below are public
 
-export { geetestV4Service, type GeetestInput } from './service.js';
+export { geetestV4Service, geetestV4SliderService, type GeetestInput } from './service.js';
 export { geetestSlideService, type SlideInput } from './slide-service.js';
 
 export {

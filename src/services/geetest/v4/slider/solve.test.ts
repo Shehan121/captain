@@ -54,7 +54,11 @@ test('the outline scan decides alone when the model missed the hole', async () =
 
 test('parseLoad reads a JSONP /load body and rejects garbage', () => {
   const body = 'geetest_1({"status":"success","data":{"lot_number":"ab","captcha_type":"slide","slice":"s.png","bg":"b.png","ypos":105}})';
-  assert.deepEqual(parseLoad(body), { captchaType: 'slide', bg: 'b.png', slice: 's.png', ypos: 105, lotNumber: 'ab' });
+  assert.deepEqual(parseLoad(body), {
+    captchaType: 'slide',
+    lotNumber: 'ab',
+    data: { lot_number: 'ab', captcha_type: 'slide', slice: 's.png', bg: 'b.png', ypos: 105 }
+  });
   assert.equal(parseLoad('nope'), null);
   assert.equal(parseLoad('cb({"data":{}})'), null);
 });

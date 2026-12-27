@@ -113,3 +113,21 @@ export async function humanDrag(page: Page, x: number, y: number, dx: number, pa
   await randomDelay(80 * pace, 200 * pace);
   await page.mouse.up();
 }
+
+/** Drags along a line of points: press on the first, slow down near the end, release on the last. */
+export async function humanDragAlong(page: Page, points: { x: number; y: number }[], pace = 1): Promise<void> {
+  const [first, last] = [points[0], points.at(-1)];
+  if (!first || !last) throw new Error('no points to drag along');
+  await moveMouseHuman(page, first.x, first.y, pace);
+  await randomDelay(80 * pace, 180 * pace);
+  await page.mouse.down();
+  for (const [i, p] of points.entries()) {
+    await page.mouse.move(p.x + rand(-0.7, 0.7), p.y + rand(-0.7, 0.7));
+    if (i % 4 === 0) await drawCursor(page, p.x, p.y, 0);
+    await randomDelay(8, i > points.length - 6 ? 40 : 18);
+  }
+  await page.mouse.move(last.x, last.y);
+  await drawCursor(page, last.x, last.y, 0);
+  await randomDelay(80 * pace, 200 * pace);
+  await page.mouse.up();
+}

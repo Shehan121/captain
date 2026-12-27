@@ -55,9 +55,10 @@ The screenshots show sample data, not benchmark results. [More about the panel](
 | <img src="site/public/logos/recaptcha.svg" alt="" width="20" height="20" /> reCAPTCHA v2 image grids | `recaptcha-v2` | 48 of 50 | 15.9 s | $0.055 |
 | <img src="site/public/logos/recaptcha.svg" alt="" width="20" height="20" /> reCAPTCHA v3 (beta) | `recaptcha-v3` | Not measured yet | 2 to 5 s | No model |
 | <img src="site/public/logos/geetest.png" alt="" width="20" height="20" /> GeeTest v4 slide | `geetest-v4-slider` | 48 of 50 | 12.3 s | $0.027 |
+| <img src="site/public/logos/geetest.png" alt="" width="20" height="20" /> GeeTest v4, other puzzles (beta) | `geetest-v4` | First tests only | 4 to 30 s | No model for most games |
 | <img src="site/public/logos/cloudflare.svg" alt="" width="20" height="20" /> Cloudflare challenge | `cloudflare` | 3 of 3 | 9.8 s | No model |
 
-reCAPTCHA and GeeTest ran on public demo pages with `d1.3-ultra`, 10 at a time in Docker, with one residential proxy per task. Cloudflare is only a first check: three tasks in a row on one public demo page, without a proxy. reCAPTCHA v3 is in beta: Google accepts its tokens, but the score that sites see has not been measured. Another service, `geetest-v4-slider-analysis`, works from a saved image without a browser.
+reCAPTCHA and GeeTest ran on public demo pages with `d1.3-ultra`, 10 at a time in Docker, with one residential proxy per task. Cloudflare is only a first check: three tasks in a row on one public demo page, without a proxy. reCAPTCHA v3 is in beta: Google accepts its tokens, but the score that sites see has not been measured. `geetest-v4` is in beta too: it was tried a few times per puzzle type, one demo page, without a proxy. Another service, `geetest-v4-slider-analysis`, works from a saved image without a browser.
 
 ## Quick start
 
@@ -132,9 +133,10 @@ If `status` is `pending`, the task is still running: ask again at `/v1/tasks/<id
 | [`recaptcha-v2`](https://captain.udp.re/captchas/recaptcha-v2/) | `siteKey`, `domain` | The reCAPTCHA response |
 | [`recaptcha-v3`](https://captain.udp.re/captchas/recaptcha-v3/) (beta) | `siteKey`, `domain` | The reCAPTCHA response |
 | [`geetest-v4-slider`](https://captain.udp.re/captchas/geetest-v4-slider/) | `captchaId`, `domain` | JSON with the values GeeTest checks |
+| [`geetest-v4`](https://captain.udp.re/captchas/geetest-v4/) (beta) | `captchaId`, `domain` | The same, for most GeeTest v4 puzzles |
 | [`cloudflare`](https://captain.udp.re/captchas/cloudflare/) | `url` | The `cf_clearance` cookie value |
 
-All of them also take a `proxy`. `recaptcha-v2` and `geetest-v4-slider` take a `verifyEndpoint`, where Captain checks the token with the target before it answers. [API reference](https://captain.udp.re/guides/api/)
+All of them also take a `proxy`. `recaptcha-v2` and both GeeTest services take a `verifyEndpoint`, where Captain checks the token with the target before it answers. [API reference](https://captain.udp.re/guides/api/)
 
 ## Models
 

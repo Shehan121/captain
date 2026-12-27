@@ -1,0 +1,62 @@
+---
+icon: geetest
+title: GeeTest v4 (beta)
+description: Task fields, puzzle types, first results and limits for the geetest-v4 service.
+---
+
+The `geetest-v4` service detects the puzzle GeeTest sends and solves most types, so you do not need to know which one it is. It also handles captchas that ask for several puzzles in a row. If the site only uses the slide, [`geetest-v4-slider`](/captchas/geetest-v4-slider/) is better tested.
+
+This service is in beta. Fields and results may change.
+
+## Example
+
+```json
+{
+  "type": "geetest-v4",
+  "captchaId": "54088bb07d2df3c46b79f80300b0abbe",
+  "domain": "gt4.geetest.com"
+}
+```
+
+The token is a JSON string with `lot_number`, `captcha_output`, `pass_token` and `gen_time`. These are the values a site's backend sends to GeeTest.
+
+## Fields
+
+| Field | Required | Description |
+|---|:-:|---|
+| `captchaId` | Yes | The 32-character GeeTest v4 id |
+| `domain` | Yes | The site's hostname. You can pass `url` instead, and Captain uses its hostname. |
+| `riskType` | | The `riskType` from the site's `initGeetest4` call, if it has one. Without it, GeeTest picks the puzzle. |
+| `verifyEndpoint` | | The site's own check. Captain calls it with `GET` and the token's values as query parameters, as GeeTest's demo does. |
+| `maxAttempts` | | Wrong answers before giving up, from 1 to 10. Default 3. |
+| `proxy` | | An HTTP proxy for this task: `http://user:pass@host:port` |
+| `userAgent` | | Replaces the browser's user agent |
+| `pace` | | Scales mouse and wait delays, up to 4. Default 1. |
+
+## Puzzles
+
+Tried on GeeTest's public demo on 2026-12-27, in Docker, without a proxy. The samples are small, so read them as a first check and not as a benchmark.
+
+| Puzzle | `riskType` | Model | Solved |
+|---|---|:-:|---|
+| No-CAPTCHA and invisible | `ai` | No | 4 of 4 |
+| Gobang: five in a row | `winlinze` | No | 2 of 2 |
+| IconCrush: three in a row | `match` | No | 3 of 3 |
+| Canvas: follow the cup | `canvas` | No | 16 of 16 |
+| Canvas: follow the bee | `canvas` | No | 27 of 27 |
+| Canvas: ball along a path | `canvas` | No | 13 of 13 |
+| Pictures of an object | `nine` | Yes | 3 of 3 |
+| Icons in order | `icon` | Yes | 3 of 3 |
+| Chinese characters in order | `word` | Yes | 3 of 3 |
+| Small icons in a grid | `svg_icon` | Yes | 2 of 3 |
+| Several puzzles in a row | none | Yes | 2 of 3 |
+| Slide | `slide` | Yes | See [the slide service](/captchas/geetest-v4-slider/) |
+
+The canvas rows count single answers. The others count tasks, with up to three wrong answers each.
+
+## Limits
+
+- Voice puzzles and phrases (`phrase`) are not supported. They fail with `no_grid`.
+- Icons and characters in order need a model that returns several boxes per question, which only [Liquid's API](/guides/models/) does.
+- The canvas games are read by their colours. If GeeTest changes the drawings, they stop working until Captain is updated.
+- It has not been tested with a proxy.

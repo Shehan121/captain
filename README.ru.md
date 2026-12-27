@@ -55,9 +55,10 @@ irm https://captain.udp.re/install.ps1 | iex
 | <img src="site/public/logos/recaptcha.svg" alt="" width="20" height="20" /> reCAPTCHA v2 с сеткой картинок | `recaptcha-v2` | 48 из 50 | 15,9 с | 0,055 $ |
 | <img src="site/public/logos/recaptcha.svg" alt="" width="20" height="20" /> reCAPTCHA v3 (бета) | `recaptcha-v3` | Ещё не измерено | 2–5 с | Без модели |
 | <img src="site/public/logos/geetest.png" alt="" width="20" height="20" /> GeeTest v4 со слайдером | `geetest-v4-slider` | 48 из 50 | 12,3 с | 0,027 $ |
+| <img src="site/public/logos/geetest.png" alt="" width="20" height="20" /> GeeTest v4, другие задачи (бета) | `geetest-v4` | Только первые проверки | 4–30 с | Большинство игр — без модели |
 | <img src="site/public/logos/cloudflare.svg" alt="" width="20" height="20" /> Проверка Cloudflare | `cloudflare` | 3 из 3 | 9,8 с | Без модели |
 
-Замеры reCAPTCHA и GeeTest проводились на публичных демонстрационных страницах с моделью `d1.3-ultra`: по 10 задач одновременно в Docker, у каждой свой резидентный прокси. Для Cloudflare это лишь первый замер: три задачи подряд на одной публичной демонстрационной странице, без прокси. reCAPTCHA v3 пока в бета-версии: Google принимает её токены, но оценка, которую видят сайты, не измерена. Ещё один сервис, `geetest-v4-slider-analysis`, работает с сохранённой картинкой, без браузера.
+Замеры reCAPTCHA и GeeTest проводились на публичных демонстрационных страницах с моделью `d1.3-ultra`: по 10 задач одновременно в Docker, у каждой свой резидентный прокси. Для Cloudflare это лишь первый замер: три задачи подряд на одной публичной демонстрационной странице, без прокси. reCAPTCHA v3 пока в бета-версии: Google принимает её токены, но оценка, которую видят сайты, не измерена. Сервис `geetest-v4` тоже в бете: каждый вид задач проверен лишь несколько раз на демонстрационной странице, без прокси. Ещё один сервис, `geetest-v4-slider-analysis`, работает с сохранённой картинкой, без браузера.
 
 ## Быстрый старт
 
@@ -132,9 +133,10 @@ Invoke-RestMethod -Method Post 'http://127.0.0.1:8787/v1/tasks?wait=60' `
 | [`recaptcha-v2`](https://captain.udp.re/captchas/recaptcha-v2/) | `siteKey`, `domain` | Ответ reCAPTCHA |
 | [`recaptcha-v3`](https://captain.udp.re/captchas/recaptcha-v3/) (бета) | `siteKey`, `domain` | Ответ reCAPTCHA |
 | [`geetest-v4-slider`](https://captain.udp.re/captchas/geetest-v4-slider/) | `captchaId`, `domain` | JSON со значениями, которые проверяет GeeTest |
+| [`geetest-v4`](https://captain.udp.re/captchas/geetest-v4/) (бета) | `captchaId`, `domain` | То же, для большинства задач GeeTest v4 |
 | [`cloudflare`](https://captain.udp.re/captchas/cloudflare/) | `url` | Значение cookie `cf_clearance` |
 
-Все эти сервисы также принимают `proxy`, а `recaptcha-v2` и `geetest-v4-slider` — ещё и `verifyEndpoint`: адрес, по которому Captain проверяет токен на целевом сайте, прежде чем ответить. [Справочник API](https://captain.udp.re/guides/api/)
+Все эти сервисы также принимают `proxy`, а `recaptcha-v2` и оба сервиса GeeTest — ещё и `verifyEndpoint`: адрес, по которому Captain проверяет токен на целевом сайте, прежде чем ответить. [Справочник API](https://captain.udp.re/guides/api/)
 
 ## Модели
 

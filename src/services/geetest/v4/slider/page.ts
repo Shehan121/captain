@@ -18,11 +18,9 @@ import { launchSession, type SessionCloseResult } from '../../../../core/browser
 /** What a GeeTest /load call returned for one challenge. */
 export interface Challenge {
   captchaType: string;
-  /** Paths on static.geetest.com. */
-  bg: string;
-  slice: string;
-  ypos: number;
   lotNumber: string;
+  /** The rest of the answer, which differs per type. Image paths are on static.geetest.com. */
+  data: Record<string, unknown>;
 }
 
 /** What a GeeTest /verify call returned for one drag. */
@@ -41,8 +39,13 @@ export interface GeetestPage {
   close(): Promise<SessionCloseResult>;
 }
 
-export function geetestPageHtml(captchaId: string, riskType: string): string {
-  const config = JSON.stringify({ captchaId, product: 'float', riskType, language: 'eng' });
+/**
+ * Without a risk type, GeeTest picks the puzzle. "float" shows GeeTest's own button. "bind" is opened by ours, the only
+ * way for an invisible captcha id, and shows the puzzle in the middle of the window, where tall ones fit.
+ */
+export function geetestPageHtml(captchaId: string, riskType?: string, product: 'float' | 'bind' = 'float'): string {
+  const config = JSON.stringify({ captchaId, product, riskType, language: 'eng' });
+  const ready = product === 'float' ? "c.appendTo('#captcha');" : "c.onReady(function () { var b = document.getElementById('go'); b.onclick = function () { c.showCaptcha(); }; b.hidden = false; });";
   return [
     '<!doctype html>',
     '<html lang="en">',
@@ -56,9 +59,10 @@ export function geetestPageHtml(captchaId: string, riskType: string): string {
     '<h1>captain local widget page</h1>',
     '<p>Served by the captain proxy under the target hostname.</p>',
     '<div id="captcha"></div>',
+    '<button id="go" hidden style="font-size:16px;padding:12px 32px">Continue</button>',
     // The schema allows only hex ids and lowercase risk types, so the JSON
     // cannot close the script tag.
-    "<script>initGeetest4(" + config + ", function (c) { c.appendTo('#captcha'); });</script>",
+    "<script>initGeetest4(" + config + ", function (c) { " + ready + " });</script>",
     '</body>',
     '</html>'
   ].join('\n');
@@ -88,15 +92,12 @@ export function parseVerify(body: string): Verdict | null {
 /** Parses a JSONP /load body: callback({...}). */
 export function parseLoad(body: string): Challenge | null {
   const d = jsonpData(body);
-  if (!d || typeof d.bg !== 'string' || typeof d.slice !== 'string') return null;
-  return {
-    captchaType: String(d.captcha_type ?? ''),
-    bg: d.bg,
-    slice: d.slice,
-    ypos: Number(d.ypos ?? 0),
-    lotNumber: String(d.lot_number ?? '')
-  };
+  if (!d || typeof d.captcha_type !== 'string') return null;
+  return { captchaType: d.captcha_type, lotNumber: String(d.lot_number ?? ''), data: d };
 }
+
+/** What opens the puzzle: GeeTest's button or, on a "bind" page, ours. */
+export const START_BUTTON = '.geetest_btn_click, #go:not([hidden])';
 
 export interface OpenGeetestOptions {
   targetHost: string;
@@ -140,6 +141,9 @@ export async function openGeetestPage(options: OpenGeetestOptions): Promise<Geet
         } else {
           const verdict = parseVerify(body);
           if (verdict) verdicts.push(verdict);
+          // A captcha of several puzzles sends the next one with the verdict.
+          const following = verdict && verdict.result !== 'success' && parseLoad(body);
+          if (following) loads.push(following);
         }
       })
       .catch(() => {});
@@ -150,7 +154,7 @@ export async function openGeetestPage(options: OpenGeetestOptions): Promise<Geet
 
   try {
     await session.page.goto('https://' + options.targetHost + '/', { waitUntil: 'domcontentloaded', timeout });
-    await session.page.waitForSelector('.geetest_btn_click', { timeout });
+    await session.page.waitForSelector(START_BUTTON, { timeout });
     return { page: session.page, nextChallenge: loads.next, nextVerdict: verdicts.next, close: session.close };
   } catch (err) {
     await session.close();

@@ -42,6 +42,6 @@ The scan alone solved all 40 saved challenges, so this service also works with m
 
 ## Limits
 
-- Only slide challenges are supported. Any other type fails with `no_grid`.
+- Only slide challenges are supported. Any other type fails with `no_grid`. For the others, use [`geetest-v4`](/captchas/geetest-v4/).
 - Captain downloads the images a second time, through the task's proxy. A failed download ends the task. This caused both failures in the 50-run benchmark.
 - GeeTest accepts a drag only within a few pixels. Drags that were 6 px off were rejected.

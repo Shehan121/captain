@@ -1,12 +1,16 @@
-// The GeeTest v4 service: a live slide solve in a real browser.
+// The GeeTest v4 services: a live solve in a real browser.
+//
+//   geetest-v4          most puzzles, detected as they arrive
+//   geetest-v4-slider   slides only
 //
 // The service starts the local widget proxy, opens a captain page that runs the
-// GeeTest widget under the target hostname, solves the slide (solve.ts), and
+// GeeTest widget under the target hostname, solves it (solve.ts), and
 // optionally sends the result to the target's own check. Analysis of a single
 // image without a browser stays in the geetest-v4-slider-analysis service.
 //
 // Limits:
-//   - slide challenges only (riskType defaults to "slide")
+//   - geetest-v4 leaves riskType to GeeTest unless the caller sets it; voice and
+//     phrase puzzles end as no_grid
 //   - the token is the widget's validate data as JSON (lot_number,
 //     captcha_output, pass_token, gen_time): what a site's backend sends to
 //     GeeTest with its secret key. The detail never carries it
@@ -20,7 +24,7 @@ import { AppError } from '../../../../core/errors.js';
 import { isHostname, proxyAttempts, startWidgetProxy, type WidgetProxy } from '../../../../core/proxy.js';
 import { tokenMeta } from '../../../../core/records.js';
 import { geetestPageHtml, openGeetestPage, type GeetestPage } from './page.js';
-import { solveSlide, type SlideSolveResult } from './solve.js';
+import { solveGeetest, type SolveResult } from './solve.js';
 
 function hostOf(url: string): string {
   return new URL(url).hostname.toLowerCase();
@@ -89,26 +93,26 @@ export async function verifyValidate(
   }
 }
 
-export const geetestV4Service: Service<GeetestInput> = {
-  id: 'geetest-v4-slider',
+const geetestService = (id: string, slideOnly: boolean): Service<GeetestInput> => ({
+  id,
   kind: 'solve',
   requires: { browser: true, model: true },
   input: geetestInputSchema,
   async run(input: GeetestInput, env: ServiceEnv): Promise<ServiceOutcome> {
     if (env.signal.aborted) throw new AppError('cancelled', 'the geetest run was cancelled');
     env.progress.phase('solving');
-    const riskType = input.riskType ?? 'slide';
+    const riskType = input.riskType ?? (slideOnly ? 'slide' : undefined);
     const detail: Record<string, unknown> = {
       domain: input.domain,
       captchaId: input.captchaId,
-      riskType,
+      riskType: riskType ?? null,
       attempts: [],
       verification: null
     };
 
     let proxy: WidgetProxy | null = null;
     let widget: GeetestPage | null = null;
-    let solved: SlideSolveResult;
+    let solved: SolveResult;
     try {
       let lastError: unknown;
       let used = 0;
@@ -118,7 +122,7 @@ export const geetestV4Service: Service<GeetestInput> = {
         try {
           proxy = await startWidgetProxy({
             targetHost: input.domain,
-            page: geetestPageHtml(input.captchaId, riskType),
+            page: geetestPageHtml(input.captchaId, riskType, slideOnly ? 'float' : 'bind'),
             port: 0,
             certDir: env.config.widgetCertDir,
             upstreamProxy: upstream
@@ -149,7 +153,7 @@ export const geetestV4Service: Service<GeetestInput> = {
           'widget page did not load after ' + used + ' attempt(s): ' + shortMessage(lastError)
         );
       }
-      solved = await solveSlide({ widget, maxAttempts: input.maxAttempts, signal: env.signal, pace: input.pace });
+      solved = await solveGeetest({ widget, slideOnly, maxAttempts: input.maxAttempts, signal: env.signal, pace: input.pace });
     } finally {
       if (widget) detail.teardown = await widget.close();
       if (proxy) await proxy.close();
@@ -190,4 +194,7 @@ export const geetestV4Service: Service<GeetestInput> = {
 
     return { status, token, reason, usage: solved.usage, detail };
   }
-};
+});
+
+export const geetestV4Service = geetestService('geetest-v4', false);
+export const geetestV4SliderService = geetestService('geetest-v4-slider', true);

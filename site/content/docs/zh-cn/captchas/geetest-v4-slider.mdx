@@ -42,6 +42,6 @@ token 是一个 JSON 字符串，包含 `lot_number`、`captcha_output`、`pass_
 
 ## 限制
 
-- 只支持滑块题，其他题型会以 `no_grid` 失败。
+- 只支持滑块题，其他题型会以 `no_grid` 失败。其他题型请使用 [`geetest-v4`](/zh-cn/captchas/geetest-v4/)。
 - Captain 会通过任务的代理再下载一次图片，下载失败会结束任务。50 次基准测试中的两次失败都由此造成。
 - GeeTest 只接受几个像素以内的误差，偏差 6 px 的拖动会被拒绝。

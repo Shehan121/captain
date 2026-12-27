@@ -13,7 +13,7 @@
 import type { Service } from '../core/contract.js';
 import { recaptchaService } from './recaptcha/v2/index.js';
 import { recaptchaV3Service } from './recaptcha/v3/index.js';
-import { geetestSlideService, geetestV4Service } from './geetest/v4/slider/index.js';
+import { geetestSlideService, geetestV4Service, geetestV4SliderService } from './geetest/v4/slider/index.js';
 import { cloudflareClearanceService } from './cloudflare/clearance/index.js';
 
 export const services: Service[] = [
@@ -21,6 +21,7 @@ export const services: Service[] = [
   recaptchaV3Service,
   geetestSlideService,
   geetestV4Service,
+  geetestV4SliderService,
   cloudflareClearanceService
 ];
 
@@ -29,4 +30,4 @@ export function findService(id: string): Service | undefined {
   return services.find((service) => service.id === id);
 }
 
-export { recaptchaService, recaptchaV3Service, geetestSlideService, geetestV4Service, cloudflareClearanceService };
+export { recaptchaService, recaptchaV3Service, geetestSlideService, geetestV4Service, geetestV4SliderService, cloudflareClearanceService };

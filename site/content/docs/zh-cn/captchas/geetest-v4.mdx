@@ -1,0 +1,62 @@
+---
+icon: geetest
+title: GeeTest v4（测试版）
+description: geetest-v4 服务的任务字段、题型、初步结果和限制。
+---
+
+`geetest-v4` 服务会识别 GeeTest 给出的题型并求解其中大多数，因此无需事先知道是哪一种。需要连续完成多道题的验证码也支持。如果站点只用滑块，[`geetest-v4-slider`](/zh-cn/captchas/geetest-v4-slider/) 测试得更充分。
+
+此服务处于测试阶段，字段和结果可能会变化。
+
+## 示例
+
+```json
+{
+  "type": "geetest-v4",
+  "captchaId": "54088bb07d2df3c46b79f80300b0abbe",
+  "domain": "gt4.geetest.com"
+}
+```
+
+token 是一个 JSON 字符串，包含 `lot_number`、`captcha_output`、`pass_token` 和 `gen_time`，也就是站点后端发送给 GeeTest 的值。
+
+## 字段
+
+| 字段 | 必填 | 说明 |
+|---|:-:|---|
+| `captchaId` | 是 | 32 位的 GeeTest v4 id |
+| `domain` | 是 | 站点主机名。也可以传 `url`，Captain 会取其中的主机名。 |
+| `riskType` | | 站点 `initGeetest4` 调用中的 `riskType`（如果有）。不填则由 GeeTest 选择题型。 |
+| `verifyEndpoint` | | 站点自己的校验。Captain 按 GeeTest 演示的方式，用 `GET` 把 token 中的值作为查询参数发送。 |
+| `maxAttempts` | | 放弃前允许答错的次数，1 到 10，默认 3 |
+| `proxy` | | 此任务使用的 HTTP 代理：`http://user:pass@host:port` |
+| `userAgent` | | 替换浏览器的 user agent |
+| `pace` | | 缩放鼠标和等待的延迟，最大 4，默认 1 |
+
+## 题型
+
+2026-12-27 在 GeeTest 的公开演示上测试，使用 Docker，未使用代理。样本很小，只能算初步检查，不是基准测试。
+
+| 题型 | `riskType` | 模型 | 解出 |
+|---|---|:-:|---|
+| 无感和隐形验证 | `ai` | 否 | 4/4 |
+| 五子棋：五个连成一线 | `winlinze` | 否 | 2/2 |
+| 消消乐：三个连成一线 | `match` | 否 | 3/3 |
+| Canvas：跟踪杯子 | `canvas` | 否 | 16/16 |
+| Canvas：跟踪蜜蜂 | `canvas` | 否 | 27/27 |
+| Canvas：沿路径拖动小球 | `canvas` | 否 | 13/13 |
+| 选出含某物体的图片 | `nine` | 是 | 3/3 |
+| 按顺序点击图标 | `icon` | 是 | 3/3 |
+| 按顺序点击汉字 | `word` | 是 | 3/3 |
+| 网格中的小图标 | `svg_icon` | 是 | 2/3 |
+| 连续多道题 | 无 | 是 | 2/3 |
+| 滑块 | `slide` | 是 | 见[滑块服务](/zh-cn/captchas/geetest-v4-slider/) |
+
+Canvas 各行按单次作答统计，其余按任务统计，每个任务最多答错三次。
+
+## 限制
+
+- 不支持语音题和语序题（`phrase`），会以 `no_grid` 失败。
+- 按顺序点击图标和汉字需要模型一次返回多个边界框，目前只有 [Liquid 的 API](/zh-cn/guides/models/) 支持。
+- Canvas 小游戏靠颜色识别。如果 GeeTest 更换画风，在 Captain 更新之前将无法求解。
+- 尚未在使用代理的情况下测试。
