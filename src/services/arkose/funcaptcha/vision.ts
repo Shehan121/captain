@@ -1,9 +1,13 @@
 // Vision backend for the Arkose solver.
 //
-// Two backends, picked by CAPTAIN_ARKOSE_VISION (or auto):
-//   - 'anthropic': the Anthropic Messages API, a general vision model asked
-//     for strict JSON. No OpenRouter account needed; set ANTHROPIC_API_KEY.
-//     The model id is CAPTAIN_ANTHROPIC_MODEL (default claude-haiku-5-5).
+// Three backends, picked by CAPTAIN_ARKOSE_VISION (or auto):
+//   - 'claude-cli': shells out to the local `claude` CLI (Claude Code) in
+//     print mode, which uses the machine's own Claude Code login — no API key.
+//     This is the same approach as the QA dashboard's local "helper". Default
+//     when no ANTHROPIC_API_KEY is set. Model: CAPTAIN_CLAUDE_MODEL (default
+//     'haiku' alias).
+//   - 'anthropic': the Anthropic Messages API, needs ANTHROPIC_API_KEY. Model
+//     id CAPTAIN_ANTHROPIC_MODEL (default claude-haiku-5-5).
 //   - 'decisions': Captain's shared decision-model client (Liquid d1 etc.)
 //     through OpenRouter, the same path the other services use.
 //
@@ -11,15 +15,26 @@
 // care which one answered.
 //
 // Limits:
-//   - the Anthropic path sends the puzzle image to Anthropic; the key is read
-//     from the environment and never logged
-//   - cost for the Anthropic path is a rough estimate from the token count,
-//     not the provider's billed figure
+//   - 'claude-cli' is for running on your own machine only (same rule as the
+//     helper): a Claude Code subscription login must never be shipped to a
+//     shared server. A hosted deployment needs an API key or the single-owner
+//     subscription pattern, not a bundled login.
+//   - the puzzle image is sent to whichever model the backend reaches; keys and
+//     tokens are never logged
+//   - cost figures are estimates/list-price, not a separate billed amount for
+//     the subscription path
 
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { writeFile, rm, mkdtemp } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
 import { usageFrom, type Usage } from '../../../core/usage.js';
 import { decide, toDataUrl, noul, boxes, type Box } from '../../../core/model/decisions.js';
 import { getGameImages } from './dom.js';
 import type { Frame } from 'patchright';
+
+const execFileAsync = promisify(execFile);
 
 export interface RotationDecision {
   /** Degrees to rotate clockwise to make the image correct. 0 = leave as is. */
@@ -35,12 +50,67 @@ export interface SelectionDecision {
   latencyMs: number;
 }
 
-type Backend = 'anthropic' | 'decisions';
+type Backend = 'claude-cli' | 'anthropic' | 'decisions';
 
 export function visionBackend(): Backend {
   const forced = (process.env.CAPTAIN_ARKOSE_VISION || '').toLowerCase();
-  if (forced === 'anthropic' || forced === 'decisions') return forced;
-  return process.env.ANTHROPIC_API_KEY ? 'anthropic' : 'decisions';
+  if (forced === 'claude-cli' || forced === 'anthropic' || forced === 'decisions') return forced;
+  if (process.env.ANTHROPIC_API_KEY) return 'anthropic';
+  // No API key: use the local Claude Code login, like the dashboard helper.
+  return 'claude-cli';
+}
+
+interface LLMResult {
+  json: Record<string, unknown>;
+  usage: Usage;
+  latencyMs: number;
+}
+
+// Dispatches an image + prompt to whichever LLM backend is active and returns
+// the parsed JSON object. Only 'decisions' (which speaks noul/boxes, not free
+// JSON) is handled separately by the callers.
+async function askVisionLLM(image: Buffer, prompt: string): Promise<LLMResult> {
+  return visionBackend() === 'claude-cli' ? askClaudeCli(image, prompt) : askAnthropic(image, prompt);
+}
+
+// --- local Claude Code CLI ----------------------------------------------------
+
+function claudeModel(): string {
+  return process.env.CAPTAIN_CLAUDE_MODEL || 'haiku';
+}
+
+// Runs `claude -p` in a scratch dir, lets it Read the puzzle image, and parses
+// the JSON object out of its result. Uses the machine's Claude Code login.
+async function askClaudeCli(image: Buffer, prompt: string): Promise<LLMResult> {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'captain-cli-'));
+  const imgPath = path.join(dir, 'puzzle.png');
+  await writeFile(imgPath, image);
+  const started = Date.now();
+  try {
+    const fullPrompt =
+      'Read the image file ' + imgPath + '. ' + prompt + '\n\nReply with ONLY a JSON object, no prose.';
+    const { stdout } = await execFileAsync(
+      'claude',
+      ['-p', fullPrompt, '--allowedTools', 'Read', '--output-format', 'json', '--model', claudeModel()],
+      { cwd: dir, maxBuffer: 16 * 1024 * 1024, timeout: 120_000 },
+    );
+    const envelope = JSON.parse(stdout) as {
+      result?: string;
+      total_cost_usd?: number;
+      usage?: { input_tokens?: number };
+    };
+    const resultText = envelope.result ?? '';
+    const match = resultText.match(/\{[\s\S]*\}/);
+    const json = match ? (JSON.parse(match[0]) as Record<string, unknown>) : {};
+    const inputTokens = envelope.usage?.input_tokens ?? 0;
+    return {
+      json,
+      usage: usageFrom(1, inputTokens, envelope.total_cost_usd ?? 0),
+      latencyMs: Date.now() - started,
+    };
+  } finally {
+    await rm(dir, { recursive: true, force: true }).catch(() => {});
+  }
 }
 
 // --- Anthropic Messages API ---------------------------------------------------
@@ -53,13 +123,7 @@ function anthropicModel(): string {
   return process.env.CAPTAIN_ANTHROPIC_MODEL || 'claude-haiku-5-5';
 }
 
-interface AnthropicResult {
-  json: Record<string, unknown>;
-  usage: Usage;
-  latencyMs: number;
-}
-
-async function askAnthropic(image: Buffer, prompt: string): Promise<AnthropicResult> {
+async function askAnthropic(image: Buffer, prompt: string): Promise<LLMResult> {
   const key = process.env.ANTHROPIC_API_KEY;
   if (!key) throw new Error('ANTHROPIC_API_KEY is not set');
 
@@ -117,7 +181,7 @@ function numberFrom(value: unknown, fallback: number): number {
 // --- public API ---------------------------------------------------------------
 
 export async function decideRotation(image: Buffer, instruction: string): Promise<RotationDecision> {
-  if (visionBackend() === 'anthropic') {
+  if (visionBackend() !== 'decisions') {
     const prompt =
       'This is a captcha rotation puzzle. ' +
       (instruction ? 'Instruction: "' + instruction + '". ' : '') +
@@ -125,7 +189,7 @@ export async function decideRotation(image: Buffer, instruction: string): Promis
       'Estimate how many degrees the image must be rotated CLOCKWISE so it is ' +
       'in the correct/upright orientation described by the instruction. ' +
       'Return {"degreesClockwise": <0-359>}. If it is already correct, return 0.';
-    const result = await askAnthropic(image, prompt);
+    const result = await askVisionLLM(image, prompt);
     const degrees = Math.max(0, Math.min(359, Math.round(numberFrom(result.json.degreesClockwise, 0))));
     return { degreesClockwise: degrees, usage: result.usage, latencyMs: result.latencyMs };
   }
@@ -154,13 +218,13 @@ export async function decideSelection(
   instruction: string,
   imageCount: number,
 ): Promise<SelectionDecision> {
-  if (visionBackend() === 'anthropic') {
+  if (visionBackend() !== 'decisions') {
     const prompt =
       'This is a captcha image-selection puzzle with ' + imageCount + ' choices, ' +
       'numbered 0 to ' + (imageCount - 1) + ' left-to-right then top-to-bottom. ' +
       'Instruction: "' + instruction + '". ' +
       'Return {"index": <the zero-based number of the single correct choice>}.';
-    const result = await askAnthropic(image, prompt);
+    const result = await askVisionLLM(image, prompt);
     const index = Math.max(0, Math.min(imageCount - 1, Math.round(numberFrom(result.json.index, 0))));
     return { index, usage: result.usage, latencyMs: result.latencyMs };
   }
