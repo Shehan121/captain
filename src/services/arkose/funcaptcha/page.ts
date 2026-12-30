@@ -19,8 +19,25 @@ export interface WidgetPage {
   close(): Promise<{ browserClosed: boolean; contextClosed: boolean; error: string | null }>;
 }
 
-export function widgetPageHtml(publicKey: string, apiUrl?: string): string {
-  const baseUrl = apiUrl ?? 'https://client-api.arkoselabs.com';
+export interface WidgetPageOptions {
+  publicKey: string;
+  apiUrl?: string;
+  /** The data-exchange blob captured from the real session. Without it Arkose
+   *  mints a fresh challenge, which it denies for an automated/proxied page
+   *  ("DENIED ACCESS"); with it, Arkose serves the real session's challenge. */
+  blob?: string;
+  /** The language the real challenge used, if captured. */
+  language?: string;
+}
+
+export function widgetPageHtml(options: WidgetPageOptions): string {
+  const baseUrl = options.apiUrl ?? 'https://client-api.arkoselabs.com';
+  // The config Arkose's setConfig() receives. data.blob carries the captured
+  // session blob so the challenge is the real one, not a denied fresh mint.
+  const config: Record<string, unknown> = { selector: '#arkose-container', mode: 'inline' };
+  if (options.blob) config.data = { blob: options.blob };
+  if (options.language) config.language = options.language;
+  const configJson = JSON.stringify(config);
   // The callback must be a global defined BEFORE the enforcement script loads,
   // or Arkose cannot find it and never injects the challenge. mode:'inline'
   // renders the puzzle in the container instead of a click-to-start lightbox.
@@ -33,23 +50,21 @@ export function widgetPageHtml(publicKey: string, apiUrl?: string): string {
   window.__arkoseState = { ready: false, shown: false, token: null, error: null };
   window.setupEnforcement = function (myEnforcement) {
     window.__arkoseEnforcement = myEnforcement;
-    myEnforcement.setConfig({
-      selector: '#arkose-container',
-      mode: 'inline',
-      onReady: function () { window.__arkoseState.ready = true; },
-      onShown: function () { window.__arkoseState.shown = true; },
-      onCompleted: function (response) {
-        window.__arkoseState.token = response.token;
-        var input = document.getElementById('fc-token');
-        if (input) input.value = response.token;
-      },
-      onError: function (err) {
-        try { window.__arkoseState.error = JSON.stringify(err); } catch (e) { window.__arkoseState.error = String(err); }
-      }
-    });
+    var config = ${configJson};
+    config.onReady = function () { window.__arkoseState.ready = true; };
+    config.onShown = function () { window.__arkoseState.shown = true; };
+    config.onCompleted = function (response) {
+      window.__arkoseState.token = response.token;
+      var input = document.getElementById('fc-token');
+      if (input) input.value = response.token;
+    };
+    config.onError = function (err) {
+      try { window.__arkoseState.error = JSON.stringify(err); } catch (e) { window.__arkoseState.error = String(err); }
+    };
+    myEnforcement.setConfig(config);
   };
 </script>
-<script src="${baseUrl}/v2/${publicKey}/api.js" data-callback="setupEnforcement"></script>
+<script src="${baseUrl}/v2/${options.publicKey}/api.js" data-callback="setupEnforcement"></script>
 </head>
 <body>
 <div id="arkose-container"></div>

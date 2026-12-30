@@ -35,6 +35,10 @@ const arkoseInputSchema = z
     domain: z.string().trim().toLowerCase().optional(),
     url: z.url({ protocol: /^https?$/ }).optional(),
     apiUrl: z.string().optional(),
+    // The data-exchange blob captured from the real session (see capture.ts).
+    // Strongly recommended: without it Arkose denies the fresh challenge.
+    blob: z.string().optional(),
+    language: z.string().optional(),
     maxRounds: z.number().int().min(1).max(20).optional(),
     proxy: z.url().optional(),
     userAgent: z.string().optional(),
@@ -78,6 +82,7 @@ export const arkoseService: Service<ArkoseInput> = {
     const detail: Record<string, unknown> = {
       domain: input.domain,
       publicKey: input.publicKey,
+      hasBlob: Boolean(input.blob),
       rounds: [],
       teardown: null,
     };
@@ -106,7 +111,12 @@ export const arkoseService: Service<ArkoseInput> = {
         try {
           proxy = await startWidgetProxy({
             targetHost: input.domain,
-            page: widgetPageHtml(input.publicKey, input.apiUrl),
+            page: widgetPageHtml({
+              publicKey: input.publicKey,
+              apiUrl: input.apiUrl,
+              blob: input.blob,
+              language: input.language,
+            }),
             port: 0,
             certDir: env.config.widgetCertDir,
             upstreamProxy: upstream,
