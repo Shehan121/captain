@@ -25,7 +25,7 @@ import type { Page, Frame } from 'patchright';
 import type { Progress } from '../../../core/contract.js';
 import { randomDelay } from '../../../core/humanize.js';
 import { addUsage, emptyUsage, type Usage } from '../../../core/usage.js';
-import { decide, toDataUrl, noul, boxes, type DecideResult, type Answer, type Box } from '../../../core/model/decisions.js';
+import { decideRotation, decideSelection } from './vision.js';
 import {
   challengeFrame,
   enforcementFrame,
@@ -90,99 +90,18 @@ function detectChallengeType(state: ChallengeState): ChallengeType {
   return 'unknown';
 }
 
-async function solveRotation(
-  frame: Frame,
-  image: Buffer,
-  instruction: string,
-): Promise<{ clicks: number; direction: 'left' | 'right'; usage: Usage; latencyMs: number }> {
-  const dataUrl = toDataUrl(image);
+// Each arrow click rotates the image a fixed step of roughly 55 degrees.
+// Turn a target clockwise rotation into the fewest clicks, going whichever
+// way is shorter.
+const DEGREES_PER_CLICK = 55;
 
-  const result: DecideResult = await decide({
-    images: [dataUrl],
-    questions: {
-      upright: noul(
-        'Is this image the correct way up? Answer with high probability if the image ' +
-        'appears to be in its natural, upright orientation. ' + instruction,
-      ),
-      rotation: noul(
-        'If this image needs to be rotated clockwise to be upright, how far? ' +
-        'Answer with probability proportional to rotation needed: 0.0 = no rotation, ' +
-        '0.25 = quarter turn (90°), 0.5 = half turn (180°), 0.75 = three-quarter turn (270°). ' +
-        instruction,
-      ),
-    },
-  });
-
-  const upright = result.answers.upright && 'noul' in result.answers.upright
-    ? result.answers.upright.noul : 0.5;
-  const rotationAmount = result.answers.rotation && 'noul' in result.answers.rotation
-    ? result.answers.rotation.noul : 0.5;
-
-  let clicks: number;
-  let direction: 'left' | 'right';
-
-  if (upright > 0.8) {
-    clicks = 0;
-    direction = 'right';
-  } else {
-    // Each arrow click is roughly 51-60 degrees. Map the rotation amount
-    // to clicks: 0.25 = 90° ≈ 2 clicks, 0.5 = 180° ≈ 3 clicks, etc.
-    const degreesNeeded = rotationAmount * 360;
-    const clicksNeeded = Math.round(degreesNeeded / 55);
-    clicks = Math.max(1, Math.min(clicksNeeded, 6));
-    direction = 'right';
+function rotationToClicks(degreesClockwise: number): { clicks: number; direction: 'left' | 'right' } {
+  const cw = ((degreesClockwise % 360) + 360) % 360;
+  if (cw === 0) return { clicks: 0, direction: 'right' };
+  if (cw <= 180) {
+    return { clicks: Math.max(1, Math.round(cw / DEGREES_PER_CLICK)), direction: 'right' };
   }
-
-  return { clicks, direction, usage: result.usage, latencyMs: result.latencyMs };
-}
-
-async function solveSelection(
-  frame: Frame,
-  image: Buffer,
-  instruction: string,
-): Promise<{ imageIndex: number; usage: Usage; latencyMs: number }> {
-  const dataUrl = toDataUrl(image);
-
-  const result: DecideResult = await decide({
-    images: [dataUrl],
-    questions: {
-      target: boxes(
-        'Find the image that matches this instruction: "' + instruction + '". ' +
-        'Point to the center of the correct image.',
-        1,
-      ),
-    },
-  });
-
-  const answer = result.answers.target;
-  let imageIndex = 0;
-
-  if (answer && 'boxes' in answer && answer.boxes.length > 0) {
-    const box: Box = answer.boxes[0];
-    const cx = (box.left + box.right) / 2;
-    const cy = (box.top + box.bottom) / 2;
-    // Map the normalized coordinates to a grid position. Most Arkose
-    // selection challenges use a 2x3 or 1x6 grid.
-    const images = await getGameImages(frame);
-    if (images.length > 0) {
-      const pageWidth = await frame.evaluate(() => document.body.clientWidth);
-      const pageHeight = await frame.evaluate(() => document.body.clientHeight);
-      const targetX = cx * pageWidth;
-      const targetY = cy * pageHeight;
-      let minDist = Infinity;
-      for (const img of images) {
-        const imgCx = img.x + img.width / 2;
-        const imgCy = img.y + img.height / 2;
-        const dist = Math.hypot(targetX - imgCx, targetY - imgCy);
-        if (dist < minDist) {
-          minDist = dist;
-          imageIndex = img.index;
-        }
-      }
-    }
-  }
-
-  return { imageIndex, usage: result.usage, latencyMs: result.latencyMs };
+  return { clicks: Math.max(1, Math.round((360 - cw) / DEGREES_PER_CLICK)), direction: 'left' };
 }
 
 export async function solveChallenge(options: SolveOptions): Promise<SolveResult> {
@@ -256,41 +175,42 @@ export async function solveChallenge(options: SolveOptions): Promise<SolveResult
       let roundLatency = 0;
 
       if (challengeType === 'rotation') {
-        const result = await solveRotation(challenge, screenshot, state.instruction);
+        const result = await decideRotation(screenshot, state.instruction);
         roundUsage = result.usage;
         roundLatency = result.latencyMs;
 
-        if (result.clicks === 0) {
+        const { clicks, direction } = rotationToClicks(result.degreesClockwise);
+        if (clicks === 0) {
           actionDescription = 'already upright, submitting';
         } else {
-          for (let i = 0; i < result.clicks; i++) {
-            await pressArrow(challenge, result.direction);
+          for (let i = 0; i < clicks; i++) {
+            await pressArrow(challenge, direction);
             await randomDelay(200, 400);
           }
-          actionDescription = `rotated ${result.direction} ${result.clicks} clicks`;
+          actionDescription = `rotated ${direction} ${clicks} clicks (${result.degreesClockwise}°)`;
         }
       } else if (challengeType === 'selection') {
-        const result = await solveSelection(challenge, screenshot, state.instruction);
+        const images = await getGameImages(challenge);
+        const result = await decideSelection(challenge, screenshot, state.instruction, images.length);
         roundUsage = result.usage;
         roundLatency = result.latencyMs;
 
-        const images = await getGameImages(challenge);
-        if (images.length > 0 && result.imageIndex < images.length) {
-          await clickImage(options.page, images[result.imageIndex]);
-          actionDescription = `clicked image ${result.imageIndex}`;
+        if (images.length > 0 && result.index < images.length) {
+          await clickImage(options.page, images[result.index]);
+          actionDescription = `clicked image ${result.index}`;
         } else {
           actionDescription = 'no image found to click';
         }
       } else {
-        // Unknown challenge type: take a screenshot and try selection as fallback
-        const result = await solveSelection(challenge, screenshot, state.instruction);
+        // Unknown challenge type: fall back to selection.
+        const images = await getGameImages(challenge);
+        const result = await decideSelection(challenge, screenshot, state.instruction, images.length);
         roundUsage = result.usage;
         roundLatency = result.latencyMs;
 
-        const images = await getGameImages(challenge);
-        if (images.length > 0 && result.imageIndex < images.length) {
-          await clickImage(options.page, images[result.imageIndex]);
-          actionDescription = `fallback: clicked image ${result.imageIndex}`;
+        if (images.length > 0 && result.index < images.length) {
+          await clickImage(options.page, images[result.index]);
+          actionDescription = `fallback: clicked image ${result.index}`;
         } else {
           actionDescription = 'unknown challenge, no action taken';
         }
