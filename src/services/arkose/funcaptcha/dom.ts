@@ -52,6 +52,30 @@ export function enforcementFrame(page: Page): Frame | null {
   return null;
 }
 
+// The Arkose enforcement script loads asynchronously and injects its iframe a
+// few seconds after the page loads, so the frame is polled for, not read once.
+export async function waitForEnforcementFrame(page: Page, timeoutMs = 30_000): Promise<Frame | null> {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    const frame = enforcementFrame(page);
+    if (frame) return frame;
+    if (Date.now() >= deadline) return null;
+    await page.waitForTimeout(400);
+  }
+}
+
+// The nested challenge (game) frame appears after the enforcement frame, and
+// sometimes only after the widget is shown. Polled with its own timeout.
+export async function waitForChallengeFrame(page: Page, parent: Frame, timeoutMs = 20_000): Promise<Frame | null> {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    const frame = await challengeFrame(parent).catch(() => null);
+    if (frame) return frame;
+    if (Date.now() >= deadline) return null;
+    await page.waitForTimeout(400);
+  }
+}
+
 export async function challengeFrame(parent: Frame): Promise<Frame | null> {
   for (const child of parent.childFrames()) {
     const url = child.url();

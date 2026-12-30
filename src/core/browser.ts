@@ -115,7 +115,12 @@ interface Shared {
 }
 let shared: Shared | null = null;
 
-let pickEngine = (): Engine => ({ id: 'chromium', args: [] });
+// CAPTAIN_BROWSER_EXECUTABLE points sessions at a specific Chromium-based
+// browser binary (e.g. Helium) instead of Patchright's bundled Chromium.
+let pickEngine = (): Engine => {
+  const exe = process.env.CAPTAIN_BROWSER_EXECUTABLE;
+  return exe ? { id: 'chromium', args: [], executablePath: exe } : { id: 'chromium', args: [] };
+};
 /** Says which browser new sessions open in. Without it: Patchright's Chromium. */
 export function chooseBrowser(pick: () => Engine): void {
   pickEngine = pick;

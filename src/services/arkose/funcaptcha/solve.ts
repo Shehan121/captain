@@ -27,8 +27,8 @@ import { randomDelay } from '../../../core/humanize.js';
 import { addUsage, emptyUsage, type Usage } from '../../../core/usage.js';
 import { decideRotation, decideSelection } from './vision.js';
 import {
-  challengeFrame,
-  enforcementFrame,
+  waitForEnforcementFrame,
+  waitForChallengeFrame,
   readChallenge,
   screenshotChallenge,
   pressArrow,
@@ -115,14 +115,14 @@ export async function solveChallenge(options: SolveOptions): Promise<SolveResult
   let token: string | undefined;
 
   try {
-    const enforcement = enforcementFrame(options.page);
+    const enforcement = await waitForEnforcementFrame(options.page, 30_000);
     if (!enforcement) {
-      return { outcome: 'error', rounds, requests: 0, usage: emptyUsage(), latencyMs: Date.now() - started, error: 'no enforcement frame' };
+      return { outcome: 'error', rounds, requests: 0, usage: emptyUsage(), latencyMs: Date.now() - started, error: 'no enforcement frame (arkose script never injected its iframe — check publicKey and apiUrl)' };
     }
 
-    const challenge = await challengeFrame(enforcement);
+    const challenge = await waitForChallengeFrame(options.page, enforcement, 20_000);
     if (!challenge) {
-      return { outcome: 'error', rounds, requests: 0, usage: emptyUsage(), latencyMs: Date.now() - started, error: 'no challenge frame' };
+      return { outcome: 'error', rounds, requests: 0, usage: emptyUsage(), latencyMs: Date.now() - started, error: 'no challenge frame (enforcement loaded but no puzzle appeared)' };
     }
 
     for (let round = 1; round <= maxRounds; round++) {

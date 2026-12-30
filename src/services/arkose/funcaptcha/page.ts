@@ -21,28 +21,39 @@ export interface WidgetPage {
 
 export function widgetPageHtml(publicKey: string, apiUrl?: string): string {
   const baseUrl = apiUrl ?? 'https://client-api.arkoselabs.com';
+  // The callback must be a global defined BEFORE the enforcement script loads,
+  // or Arkose cannot find it and never injects the challenge. mode:'inline'
+  // renders the puzzle in the container instead of a click-to-start lightbox.
   return `<!DOCTYPE html>
 <html>
-<head><title>Captain Arkose</title></head>
+<head>
+<meta charset="utf-8" />
+<title>Captain Arkose</title>
+<script>
+  window.__arkoseState = { ready: false, shown: false, token: null, error: null };
+  window.setupEnforcement = function (myEnforcement) {
+    window.__arkoseEnforcement = myEnforcement;
+    myEnforcement.setConfig({
+      selector: '#arkose-container',
+      mode: 'inline',
+      onReady: function () { window.__arkoseState.ready = true; },
+      onShown: function () { window.__arkoseState.shown = true; },
+      onCompleted: function (response) {
+        window.__arkoseState.token = response.token;
+        var input = document.getElementById('fc-token');
+        if (input) input.value = response.token;
+      },
+      onError: function (err) {
+        try { window.__arkoseState.error = JSON.stringify(err); } catch (e) { window.__arkoseState.error = String(err); }
+      }
+    });
+  };
+</script>
+<script src="${baseUrl}/v2/${publicKey}/api.js" data-callback="setupEnforcement"></script>
+</head>
 <body>
 <div id="arkose-container"></div>
 <input type="hidden" name="fc-token" id="fc-token" value="" />
-<script src="${baseUrl}/v2/${publicKey}/api.js"
-  data-callback="arkoseCallback"
-  async defer></script>
-<script>
-function arkoseCallback(enforcement) {
-  enforcement.setConfig({
-    selector: '#arkose-container',
-    onCompleted: function(response) {
-      document.getElementById('fc-token').value = response.token;
-    },
-    onReady: function() {},
-    onShown: function() {},
-    onError: function() {}
-  });
-}
-</script>
 </body>
 </html>`;
 }
