@@ -15,6 +15,7 @@ import { recaptchaService } from './recaptcha/v2/index.js';
 import { recaptchaV3Service } from './recaptcha/v3/index.js';
 import { geetestSlideService, geetestV4Service, geetestV4SliderService } from './geetest/v4/slider/index.js';
 import { cloudflareClearanceService } from './cloudflare/clearance/index.js';
+import { arkoseService } from './arkose/funcaptcha/index.js';
 
 export const services: Service[] = [
   recaptchaService,
@@ -22,7 +23,8 @@ export const services: Service[] = [
   geetestSlideService,
   geetestV4Service,
   geetestV4SliderService,
-  cloudflareClearanceService
+  cloudflareClearanceService,
+  arkoseService
 ];
 
 /** The service registered under an id, or undefined. */
@@ -30,4 +32,4 @@ export function findService(id: string): Service | undefined {
   return services.find((service) => service.id === id);
 }
 
-export { recaptchaService, recaptchaV3Service, geetestSlideService, geetestV4Service, geetestV4SliderService, cloudflareClearanceService };
+export { recaptchaService, recaptchaV3Service, geetestSlideService, geetestV4Service, geetestV4SliderService, cloudflareClearanceService, arkoseService };
